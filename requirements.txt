@@ -1,0 +1,5 @@
+# ClipExport - 剪贴板内容导出工具
+# Requirements for PyQt6 version
+PyQt6==6.7.0
+keyboard==0.13.5
+pyinstaller==6.3.0
