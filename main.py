@@ -16,7 +16,7 @@ class TrayAppWithHotkey(TrayApp):
 
     def __init__(self):
         super().__init__()
-        self.hotkey_registered = False
+        # hotkey_registered 已在 TrayApp.__init__ 中初始化
 
     def register_hotkey(self):
         """注册全局快捷键"""
@@ -66,21 +66,8 @@ class TrayAppWithHotkey(TrayApp):
             f"程序已启动\n快捷键: {self.settings.get_hotkey()}"
         )
 
-        # 保持程序运行
-        try:
-            while True:
-                # 使用keyboard模块时需要保持监听
-                keyboard.wait()
-        except KeyboardInterrupt:
-            pass
-        except Exception:
-            # 如果keyboard.wait()失败，使用其他方式保持运行
-            import time
-            try:
-                while True:
-                    time.sleep(1)
-            except KeyboardInterrupt:
-                pass
+        # 使用 Qt 事件循环保持程序运行（避免 QTimer 线程问题）
+        sys.exit(self.app.exec())
 
 
 def main():

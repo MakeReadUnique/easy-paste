@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QPushButton, QFileDialog, QCheckBox,
     QMessageBox, QApplication
 )
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QObject, pyqtSignal
 from PyQt6.QtGui import QIcon, QAction, QPixmap, QPainter, QColor
 
 from clipboard_util import ClipboardUtil
@@ -158,15 +158,24 @@ class SettingsDialog(QDialog):
             self.dir_edit.setText(dir_path)
 
 
-class TrayApp:
+class TrayApp(QObject):
     """系统托盘应用"""
 
+    # 信号：在主线程中执行导出
+    export_signal = pyqtSignal()
+
     def __init__(self):
+        super().__init__()
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
 
         self.settings = Settings()
         self.tray_icon = None
+        self.hotkey_registered = False  # 初始化快捷键注册状态
+
+        # 连接信号到主线程的导出方法
+        self.export_signal.connect(self._do_export)
+
         self.setup_tray()
 
     def create_icon(self):
@@ -232,10 +241,15 @@ class TrayApp:
     def on_tray_activated(self, reason):
         """托盘图标被点击"""
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
-            self.export_clipboard()
+            self.show_settings()
 
     def export_clipboard(self):
-        """导出剪贴板内容"""
+        """导出剪贴板内容（线程安全，通过信号在主线程执行）"""
+        # 使用 Qt 信号确保在主线程中执行
+        self.export_signal.emit()
+
+    def _do_export(self):
+        """实际执行导出操作（在主线程中运行）"""
         content = ClipboardUtil.get_clipboard_content()
 
         if not content:
@@ -244,24 +258,21 @@ class TrayApp:
 
         content_type = content.get('type')
 
-        # 确定文件类型
+        # 确定文件类型 - 使用英文避免编码问题
         if content_type == 'text':
-            filters = [("文本文件", "*.txt"), ("所有文件", "*.*")]
-            default_ext = ".txt"
+            file_filter = "Text Files (*.txt);;All Files (*.*)"
         else:
-            filters = [("PNG图片", "*.png"), ("JPEG图片", "*.jpg"), ("所有文件", "*.*")]
-            default_ext = ".png"
+            file_filter = "PNG Images (*.png);;JPEG Images (*.jpg);;All Files (*.*)"
 
         # 获取默认文件名
         default_name = ClipboardUtil.get_default_filename(content_type)
 
         # 打开保存对话框
-        file_path, _ = QFileDialog.getSaveFileName(
+        file_path, selected_filter = QFileDialog.getSaveFileName(
             None,
-            "保存文件",
+            "Save File",
             os.path.join(self.settings.get_export_dir(), default_name),
-            ";;".join([f"{name} ({ext})" for name, ext in [fs.split('*') for fs in filters]]),
-            default_ext
+            file_filter
         )
 
         if file_path:
